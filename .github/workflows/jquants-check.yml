@@ -1,0 +1,63 @@
+name: J-Quants API 接続テスト
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  api-test:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Pythonを準備
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: J-Quants V2 接続確認
+        env:
+          JQUANTS_API_KEY: ${{ secrets.JQUANTS_API_KEY }}
+        run: |
+          python - <<'PY'
+          import os
+          import json
+          import urllib.request
+          import urllib.error
+
+          key = os.environ.get("JQUANTS_API_KEY")
+          if not key:
+              raise SystemExit("APIキーが設定されていません")
+
+          url = (
+              "https://api.jquants.com/v2/equities/bars/daily"
+              "?date=2026-09-11"
+          )
+
+          req = urllib.request.Request(
+              url,
+              headers={"x-api-key": key}
+          )
+
+          try:
+              with urllib.request.urlopen(req, timeout=30) as res:
+                  result = json.loads(res.read().decode("utf-8"))
+
+              rows = result.get("data", [])
+              print("J-Quants API 接続成功")
+              print("取得件数:", len(rows))
+              print("対象日: 2026-09-11")
+              print(
+                  "続きのデータ:",
+                  "あり" if result.get("pagination_key") else "なし"
+              )
+
+              if not rows:
+                  print("指定日のデータが0件です。日付を確認してください。")
+
+          except urllib.error.HTTPError as e:
+              print("HTTPエラー:", e.code)
+              raise
+          PY
+返信	全員に返信	転送
