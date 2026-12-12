@@ -1,4 +1,4 @@
-
+import math
 import os
 import csv
 import json
@@ -120,23 +120,26 @@ def main():
     # 日付順に並べる
     all_rows.sort(key=lambda x: x["Date"])
 
-    # 株価データを数値に変換
-    dates = []
-    codes = []
-    opens = []
-    highs = []
-    lows = []
-    closes = []
-    volumes = []
+   # 調整済み株価データを読み込む
+dates = []
+codes = []
+opens = []
+highs = []
+lows = []
+closes = []
+volumes = []
 
-    for row in all_rows:
-        dates.append(row["Date"])
-        codes.append(row["Code"])
-        opens.append(to_number(row.get("O")))
-        highs.append(to_number(row.get("H")))
-        lows.append(to_number(row.get("L")))
-        closes.append(to_number(row.get("C")))
-        volumes.append(row.get("Vo"))
+for row in all_rows:
+    dates.append(row["Date"])
+    codes.append(row["Code"])
+
+    opens.append(to_number(row.get("AdjO")))
+    highs.append(to_number(row.get("AdjH")))
+    lows.append(to_number(row.get("AdjL")))
+    closes.append(to_number(row.get("AdjC")))
+    volumes.append(row.get("AdjVo"))
+
+print("使用価格：株式分割等の調整済みデータ")
 
     if any(
         value is None
@@ -219,7 +222,64 @@ def main():
     print("ATR20: 計算完了")
     print("CSV作成:", OUTPUT_FILE)
     print("CSV列:", ", ".join(columns))
+# 計算結果の妥当性チェック
+last = len(closes) - 1
 
+checks = {}
+
+for period, values in [
+    (5, sma5),
+    (20, sma20),
+    (60, sma60)
+]:
+    expected = sum(closes[-period:]) / period
+    checks[f"SMA{period}"] = math.isclose(
+        values[last], expected,
+        rel_tol=1e-9, abs_tol=1e-8
+    )
+
+for period, values in [
+    (14, atr14),
+    (20, atr20)
+]:
+    previous_atr = values[last - 1]
+
+    tr = true_range(
+        highs[last],
+        lows[last],
+        closes[last - 1]
+    )
+
+    expected = (
+        previous_atr * (period - 1) + tr
+    ) / period
+
+    checks[f"ATR{period}"] = (
+        values[last] > 0
+        and math.isclose(
+            values[last], expected,
+            rel_tol=1e-9, abs_tol=1e-8
+        )
+    )
+
+print("----- 最終日の計算値 -----")
+print("日付:", dates[last])
+print("終値:", closes[last])
+print("SMA5:", round(sma5[last], 4))
+print("SMA20:", round(sma20[last], 4))
+print("SMA60:", round(sma60[last], 4))
+print("ATR14:", round(atr14[last], 4))
+print("ATR20:", round(atr20[last], 4))
+
+print("----- 計算検証 -----")
+
+for name, result in checks.items():
+    print(name, "OK" if result else "NG")
+
+if not all(checks.values()):
+    raise RuntimeError("指標計算の検証に失敗しました")
+
+print("すべての計算検証に合格しました")
 
 if __name__ == "__main__":
     main()
